@@ -1,0 +1,81 @@
+# 每個交易日自動：抓資料 → 篩選 → 發布網頁到 GitHub Pages
+# 時間為 UTC：09:05 = 台灣 17:05、11:05 = 19:05、13:05 = 21:05（分點資料約 18:30 才更新，所以後兩次補抓）
+name: 更新籌碼資料並發布網頁
+
+on:
+  schedule:
+    - cron: "5 9 * * 1-5"
+    - cron: "5 11 * * 1-5"
+    - cron: "5 13 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: 還原資料庫
+        uses: actions/cache/restore@v4
+        with:
+          path: chips.db
+          key: chips-db-${{ github.run_id }}
+          restore-keys: chips-db-
+
+      - name: 抓資料並產生 data.js
+        run: python main.py
+
+      - name: 存回資料庫
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: chips.db
+          key: chips-db-${{ github.run_id }}
+
+      - name: 組成網站
+        run: |
+          mkdir site
+          cp index.html site/index.html
+          cp data.js site/data.js
+
+      - name: 保持排程不被停用
+        run: |
+          if [ "$(date -u +%d)" = "01" ]; then
+            date -u > .keepalive
+            git config user.name "github-actions"
+            git config user.email "actions@users.noreply.github.com"
+            git add .keepalive
+            git commit -m "keepalive" || true
+            git push || true
+          fi
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
