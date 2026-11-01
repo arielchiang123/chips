@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>籌碼觀察儀表板</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
+
+  :root{
+    --bg: #0E1013;
+    --surface: #171A20;
+    --surface-2: #1E222A;
+    --border: #2A2F38;
+    --text: #E8E6E1;
+    --muted: #868C97;
+    --buy: #E4482F;
+    --buy-dim: #4A2620;
+    --sell: #2B9D8F;
+    --sell-dim: #1B3733;
+    --warn: #E9B44C;
+    --warn-dim: #3A331C;
+  }
+
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:'IBM Plex Sans','PingFang TC','Noto Sans TC',sans-serif;
+    padding:28px 24px 60px;
+  }
+  .num{ font-family:'IBM Plex Mono',monospace; font-variant-numeric: tabular-nums; }
+
+  header{
+    max-width:1320px; margin:0 auto 22px;
+    display:flex; justify-content:space-between; align-items:flex-end;
+    border-bottom:1px solid var(--border); padding-bottom:18px;
+  }
+  header h1{ font-size:21px; font-weight:700; }
+  header .date{ color:var(--muted); font-size:12px; margin-top:4px; font-family:'IBM Plex Mono',monospace; }
+  header .legend{ display:flex; flex-wrap:wrap; gap:16px; font-size:12px; color:var(--muted); align-items:center; }
+  header .legend span{ display:inline-flex; align-items:center; gap:6px; }
+  header .dot{ width:8px; height:8px; border-radius:50%; display:inline-block; }
+
+  .kpi-row{ max-width:1320px; margin:0 auto 18px; display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+
+  .top-bars{ max-width:1320px; margin:0 auto 16px; display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
+  @media (max-width: 860px){ .top-bars{ grid-template-columns:1fr; } }
+
+  .market-bar{
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:10px; cursor:pointer; user-select:none; overflow:hidden;
+  }
+  .market-bar-main{ display:flex; align-items:center; gap:18px; padding:14px 18px; flex-wrap:wrap; min-height:56px; }
+  .market-bar-main .idx-name{ font-size:12px; color:var(--muted); }
+  .market-bar-main .idx-value{ font-size:19px; font-weight:700; font-family:'IBM Plex Mono',monospace; }
+  .market-bar-main .idx-chg{ font-size:13px; font-weight:600; font-family:'IBM Plex Mono',monospace; display:flex; align-items:center; gap:4px; }
+  .market-bar-main .breadth{ font-size:11px; color:var(--muted); display:flex; gap:10px; margin-left:auto; }
+  .market-bar-main .breadth b{ font-family:'IBM Plex Mono',monospace; }
+  .market-bar-main .chevron{ font-size:11px; color:var(--muted); transition:transform 0.15s; white-space:nowrap; }
+  .market-bar.expanded .chevron .arrow{ display:inline-block; transform:rotate(180deg); }
+  .market-bar-detail{
+    max-height:0; overflow:hidden; transition:max-height 0.2s ease;
+    border-top:1px solid var(--border);
+  }
+  .market-bar.expanded .market-bar-detail{ max-height:600px; overflow-y:auto; }
+  .market-bar-detail-inner{ padding:16px 18px; display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+  @media (max-width: 860px){ .market-bar-detail-inner{ grid-template-columns: repeat(2,1fr); } }
+  .market-stat .l{ font-size:10px; color:var(--muted); margin-bottom:4px; }
+  .market-stat .v{ font-size:15px; font-weight:700; font-family:'IBM Plex Mono',monospace; }
+
+  /* ---- 我的收藏卡片 ---- */
+  .portfolio-empty{ font-size:11px; color:var(--muted); }
+  .fav-g{ margin-bottom:12px; }
+  .fav-g:last-child{ margin-bottom:0; }
+  .fav-g-h{ font-size:11px; color:var(--muted); font-weight:600; margin-bottom:4px; display:flex; gap:6px; align-items:center; }
+  .fav-g-h .n{ font-family:'IBM Plex Mono',monospace; font-weight:500; }
+  .fav-g-row{ display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:12px; align-items:center; padding:7px 8px; border-radius:6px; font-size:12px; cursor:pointer; }
+  .fav-g-row:hover{ background:var(--surface-2); }
+  .fav-g-row .nm{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .fav-g-row .nm span{ color:var(--muted); margin-left:4px; font-size:11px; }
+  .fav-g-row .px{ font-family:'IBM Plex Mono',monospace; text-align:right; }
+  .fav-g-row .tg{ font-size:10px; min-width:64px; text-align:right; }
+  .fav-go{ margin-top:12px; width:100%; }
+  .form-err{ grid-column:1/-1; font-size:11px; color:var(--sell); margin-top:-2px; }
+  .kpi{ background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:14px 18px; cursor:pointer; transition:border-color 0.15s, transform 0.1s; }
+  .kpi:hover{ border-color:#454B57; }
+  .kpi:active{ transform:scale(0.98); }
+  .kpi.kpi-active{ border-color:var(--warn); box-shadow:0 0 0 1px var(--warn); }
+  .kpi .label{ font-size:11px; color:var(--muted); margin-bottom:6px; display:flex; align-items:center; gap:5px; }
+  .kpi .kpi-hint{ margin-left:auto; font-size:9px; color:var(--muted); opacity:0.7; }
+  .kpi .value{ font-size:22px; font-weight:600; }
+  .kpi.buy .value{ color:var(--buy); }
+  .kpi.sell .value{ color:var(--sell); }
+  .kpi.warn .value{ color:var(--warn); }
+
+  .info-icon{
+    display:inline-flex; align-items:center; justify-content:center;
+    width:14px; height:14px; border-radius:50%; border:1px solid var(--muted);
+    color:var(--muted); font-size:9px; font-style:normal; cursor:help;
+    position:relative; flex-shrink:0;
+  }
+  .info-icon:hover{ border-color:var(--text); color:var(--text); }
+  .info-icon::after{
+    content:attr(data-tooltip);
+    position:absolute; top:22px; left:0; z-index:20;
+    width:230px; white-space:normal; text-align:left;
+    background:#0A0B0D; border:1px solid var(--border); border-radius:8px;
+    padding:10px 12px; font-size:11.5px; line-height:1.6; font-weight:400;
+    color:var(--text); box-shadow:0 8px 20px rgba(0,0,0,0.4);
+    display:none; pointer-events:none;
+  }
+  .info-icon:hover::after{ display:block; }
+  .info-icon.tt-right::after{ left:auto; right:0; }
+
+  .layout{ max-width:1320px; margin:0 auto; display:grid; grid-template-columns:minmax(0,1fr) 380px; gap:18px; align-items:start; }
+
+  .panel{ background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:20px 22px; min-width:0; }
+  .panel-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; gap:12px; }
+  .panel-head h2{ font-size:14px; font-weight:600; min-width:0; }
+  .panel-head .sub{ font-size:11px; color:var(--muted); white-space:nowrap; flex-shrink:0; }
+
+  .controls{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  .search{
+    flex:1 1 100%; background:var(--surface-2); border:1px solid var(--border); border-radius:8px;
+    padding:9px 12px; color:var(--text); font-size:13px; outline:none;
+  }
+  .search::placeholder{ color:var(--muted); }
+  .filter-btn{
+    background:var(--surface-2); border:1px solid var(--border); border-radius:8px;
+    padding:9px 14px; font-size:12px; color:var(--muted); cursor:pointer; white-space:nowrap;
+  }
+  .filter-btn.active{ background:var(--buy-dim); color:#FF8A6E; border-color:transparent; }
+  .filter-btn.active.sell-active{ background:var(--sell-dim); color:#6ED4C6; }
+
+  table{ width:100%; border-collapse:collapse; font-size:13px; }
+  thead th{
+    position:sticky; top:0; background:var(--surface);
+    text-align:left; font-size:11px; color:var(--muted); font-weight:500;
+    padding:8px 10px; border-bottom:1px solid var(--border); cursor:pointer; user-select:none;
+  }
+  thead th.num-col{ text-align:right; }
+  thead th:hover{ color:var(--text); }
+  tbody td{ padding:10px 10px; border-bottom:1px solid var(--border); }
+  tbody td.num-col{ text-align:right; font-family:'IBM Plex Mono',monospace; }
+  tbody tr{ cursor:pointer; }
+  tbody tr:hover{ background:var(--surface-2); }
+  tbody tr.selected{ background:var(--surface-2); box-shadow:inset 3px 0 0 var(--warn); }
+  .stock-id{ color:var(--muted); font-family:'IBM Plex Mono',monospace; font-size:11px; }
+  /* ---- 收藏夾 ---- */
+  .star-col{ width:34px; padding-right:0 !important; text-align:center; }
+  .star{ background:none; border:0; cursor:pointer; color:var(--muted); font-size:17px; line-height:1; padding:4px 6px; border-radius:6px; }
+  .star:hover{ color:var(--warn); background:var(--surface-2); }
+  .star.on{ color:var(--warn); }
+  .star:focus-visible, .fav-chip:focus-visible, .fp-btn:focus-visible{ outline:2px solid var(--warn); outline-offset:2px; }
+  .detail-title .star{ font-size:19px; vertical-align:middle; margin-left:4px; }
+  .fav-bar{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:-4px 0 14px; padding:10px 12px; background:var(--surface-2); border:1px solid var(--border); border-radius:10px; }
+  .fav-bar[hidden]{ display:none; }
+  .fav-chip{ font-family:inherit; font-size:12px; color:var(--muted); background:var(--surface); border:1px solid var(--border); border-radius:18px; padding:5px 12px; cursor:pointer; }
+  .fav-chip:hover{ color:var(--text); }
+  .fav-chip.active{ background:var(--warn-dim); color:var(--warn); border-color:transparent; font-weight:600; }
+  .fav-chip.add{ border-style:dashed; }
+  .fav-manage{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; width:100%; padding-top:8px; margin-top:4px; border-top:1px solid var(--border); }
+  .fav-input{ font-family:inherit; font-size:12px; color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:6px 10px; width:150px; }
+  .fav-input:focus{ outline:none; border-color:var(--warn); }
+  .fp-btn{ font-family:inherit; font-size:12px; color:var(--text); background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:6px 11px; cursor:pointer; }
+  .fp-btn:hover{ border-color:var(--muted); }
+  .fp-btn.danger{ color:#FF8A6E; }
+  .fp-btn.danger.armed{ background:var(--buy-dim); border-color:transparent; }
+  .fav-pop{ position:absolute; z-index:60; width:244px; background:var(--surface-2); border:1px solid var(--border); border-radius:12px; padding:12px; box-shadow:0 10px 30px rgba(0,0,0,.45); }
+  .fav-pop[hidden]{ display:none; }
+  .fav-pop .fp-title{ font-size:13px; font-weight:700; margin-bottom:2px; }
+  .fav-pop .fp-sub{ font-size:11px; color:var(--muted); margin-bottom:8px; }
+  .fp-list{ max-height:190px; overflow-y:auto; display:flex; flex-direction:column; gap:2px; margin-bottom:8px; }
+  .fp-row{ display:flex; align-items:center; gap:8px; font-size:13px; padding:6px 6px; border-radius:6px; cursor:pointer; }
+  .fp-row:hover{ background:var(--surface); }
+  .fp-row input{ accent-color:#E9B44C; width:15px; height:15px; }
+  .fp-empty{ font-size:12px; color:var(--muted); padding:4px 6px 8px; }
+  .fp-add{ display:flex; gap:6px; margin-bottom:8px; }
+  .fp-add .fav-input{ flex:1; min-width:0; width:auto; }
+  .fp-foot{ display:flex; justify-content:flex-end; }
+  .stub-note{ font-size:12.5px; color:var(--muted); line-height:1.7; background:var(--surface-2); border-radius:10px; padding:12px 14px; margin-top:14px; }
+  .folder-tags{ display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  .badge{ display:inline-block; padding:3px 9px; border-radius:20px; font-size:11px; font-weight:600; }
+  .badge.buy{ background:var(--buy-dim); color:#FF8A6E; }
+  .badge.sell{ background:var(--sell-dim); color:#6ED4C6; }
+  .badge.mid{ background:var(--warn-dim); color:var(--warn); }
+  .badge.warn{ background:var(--warn-dim); color:var(--warn); font-weight:700; }
+  tbody tr.row-highlight{ box-shadow:inset 3px 0 0 var(--warn); }
+  tbody tr.row-highlight td:first-child{ background:rgba(233,180,76,0.05); }
+  .table-scroll{ max-height:640px; overflow-y:auto; overflow-x:auto; }
+  .table-scroll > table{ min-width:700px; }
+  .table-scroll thead th{ white-space:nowrap; }
+  .table-scroll tbody td{ white-space:nowrap; }
+  .row-count{ font-size:11px; color:var(--muted); margin-top:10px; text-align:right; }
+
+  .detail-panel{ position:sticky; top:20px; min-width:0; overflow-x:hidden; }
+  .detail-empty{
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    height:300px; color:var(--muted); font-size:13px; text-align:center; gap:8px;
+  }
+  .detail-empty .icon{ font-size:26px; opacity:0.4; }
+
+  .detail-title{ font-size:16px; font-weight:700; margin-bottom:2px; }
+  .detail-sub{ font-size:12px; color:var(--muted); margin-bottom:18px; }
+
+  .diverge-header{ display:grid; grid-template-columns:104px 62px 1fr 62px; font-size:10px; color:var(--muted); margin-bottom:10px; }
+  .diverge-header .sell-lbl{ text-align:right; }
+  .diverge-header .buy-lbl{ text-align:left; }
+  .diverge-row{ display:grid; grid-template-columns:104px 62px 1fr 62px; align-items:center; height:32px; column-gap:6px; }
+  .diverge-row + .diverge-row{ margin-top:4px; }
+  .diverge-label{ font-size:11.5px; color:var(--text); text-align:right; padding-right:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .branch-track{ position:relative; height:22px; }
+  .branch-track::before{ content:""; position:absolute; left:50%; top:-4px; bottom:-4px; width:1px; background:var(--border); }
+  .branch-bar{ position:absolute; top:2px; height:18px; border-radius:3px; }
+  .branch-bar.buy{ left:50%; background:linear-gradient(90deg, var(--buy), #FF7A5C); }
+  .branch-bar.sell{ right:50%; background:linear-gradient(270deg, var(--sell), #4FCDBD); }
+  .branch-amt{ font-size:11.5px; font-family:'IBM Plex Mono',monospace; font-weight:600; white-space:nowrap; }
+  .branch-amt.sell-amt{ text-align:right; color:var(--sell); }
+  .branch-amt.buy-amt{ text-align:left; color:var(--buy); }
+
+  .detail-stats{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:18px 0; }
+  .stat-box{ background:var(--surface-2); border-radius:8px; padding:10px 12px; }
+  .stat-box .l{ font-size:10px; color:var(--muted); margin-bottom:4px; }
+  .stat-box .v{ font-size:15px; font-weight:600; font-family:'IBM Plex Mono',monospace; }
+
+  .price-line{ display:flex; align-items:baseline; gap:10px; margin-bottom:16px; }
+  .price-line .price{ font-size:22px; font-weight:700; font-family:'IBM Plex Mono',monospace; }
+  .price-line .chg{ font-size:13px; font-weight:600; font-family:'IBM Plex Mono',monospace; }
+  .price-line .vol{ font-size:11px; color:var(--muted); margin-left:auto; }
+
+  .section-label{ font-size:11px; color:var(--muted); font-weight:600; margin:18px 0 10px; letter-spacing:0.3px; }
+  .section-label:first-of-type{ margin-top:0; }
+
+  .inst-table{ width:100%; border-collapse:collapse; font-size:12px; margin-bottom:6px; }
+  .inst-table th{ text-align:right; font-size:10px; color:var(--muted); font-weight:500; padding:4px 6px; border-bottom:1px solid var(--border); position:sticky; top:0; background:var(--surface); }
+  .inst-table th:first-child{ text-align:left; }
+  .inst-table td{ text-align:right; padding:6px 6px; font-family:'IBM Plex Mono',monospace; border-bottom:1px solid var(--border); font-size:11.5px; }
+  .inst-table td:first-child{ text-align:left; font-family:'IBM Plex Mono',monospace; color:var(--muted); }
+  .inst-scroll{ max-height:260px; overflow-y:auto; overflow-x:auto; }
+  .week-table-wrap{ overflow-x:auto; }
+  .divider{ border:none; border-top:1px solid var(--border); margin:18px 0; }
+  .chart-legend{ display:flex; gap:14px; font-size:10px; color:var(--muted); margin-top:6px; }
+  .chart-legend span{ display:inline-flex; align-items:center; gap:5px; }
+  .chart-legend .sw{ width:8px; height:8px; border-radius:2px; display:inline-block; }
+
+  .chart-wrap{ position:relative; }
+  .chart-tooltip{
+    position:absolute; pointer-events:none; opacity:0; transition:opacity 0.1s;
+    background:#0A0B0D; border:1px solid var(--border); border-radius:6px;
+    padding:6px 10px; font-size:11px; white-space:nowrap; z-index:10;
+    transform:translate(-50%,-115%);
+  }
+  .chart-tooltip .tt-date{ color:var(--muted); font-size:10px; margin-bottom:2px; }
+  .chart-tooltip .tt-price{ font-family:'IBM Plex Mono',monospace; font-weight:700; color:#F0A63A; }
+
+  .fund-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .fund-box{ background:var(--surface-2); border-radius:8px; padding:10px 12px; }
+  .fund-box .l{ font-size:10px; color:var(--muted); margin-bottom:4px; }
+  .fund-box .v{ font-size:17px; font-weight:700; font-family:'IBM Plex Mono',monospace; }
+  .fund-box .cmp{ font-size:10px; color:var(--muted); margin-top:3px; }
+  .fund-box .cmp b{ font-family:'IBM Plex Mono',monospace; }
+
+  .branch-summary{ display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px; }
+  .branch-tag{ font-size:26px; font-weight:800; line-height:1; }
+  .branch-stats{ text-align:right; font-size:11px; color:var(--muted); line-height:1.9; }
+  .branch-stats b{ font-family:'IBM Plex Mono',monospace; font-size:12px; }
+
+  .branch-total-bar{ display:grid; grid-template-columns:50px 1fr 1fr 50px; align-items:center; gap:8px; margin-bottom:16px; }
+  .branch-total-bar .n{ font-family:'IBM Plex Mono',monospace; font-size:13px; font-weight:700; }
+  .branch-total-track{ height:10px; background:var(--surface-2); border-radius:5px; overflow:hidden; display:flex; }
+  .branch-total-track.left{ justify-content:flex-end; }
+  .branch-total-track .fill.buy{ background:var(--buy); height:100%; }
+  .branch-total-track .fill.sell{ background:var(--sell); height:100%; }
+  .branch-total-label{ font-size:9px; color:var(--muted); text-align:center; }
+
+  .week-table{ width:100%; border-collapse:collapse; font-size:11px; margin-top:4px; }
+  .week-table th{ text-align:right; font-size:10px; color:var(--muted); font-weight:500; padding:5px 4px; border-bottom:1px solid var(--border); }
+  .week-table th:first-child{ text-align:left; }
+  .week-table td{ text-align:right; padding:6px 4px; font-family:'IBM Plex Mono',monospace; border-bottom:1px solid var(--border); }
+  .week-table td:first-child{ text-align:left; color:var(--muted); font-family:'IBM Plex Mono',monospace; }
+  .week-table tr:last-child td{ border-bottom:none; }
+
+  .check-note{ font-size:11px; color:var(--muted); line-height:1.75; margin-bottom:10px; }
+  .check-note b{ color:var(--text); }
+  .check-links{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  .check-links a{ font-size:11px; color:var(--text); background:var(--surface-2); border:1px solid var(--border);
+    border-radius:6px; padding:6px 10px; text-decoration:none; }
+  .check-links a:hover{ border-color:var(--muted); }
+  .check-btns{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .check-btns button{ background:var(--surface-2); color:var(--text); border:1px solid var(--border); border-radius:8px;
+    padding:9px 0; font-size:12px; cursor:pointer; font-family:inherit; }
+  .check-btns button:hover{ border-color:var(--muted); }
+  .check-btns button.on-ok{ background:var(--warn-dim); border-color:var(--warn); color:var(--warn); font-weight:700; }
+  .check-btns button.on-no{ border-color:var(--muted); font-weight:700; }
+  .br-rule{ font-size:11px; color:var(--muted); line-height:1.75; margin-bottom:10px; }
+  .br-rule b{ color:var(--text); }
+  .br-result{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  .br-result .why{ font-size:12px; color:var(--muted); }
+  .br-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:14px; }
+  .br-col h4{ font-size:11px; font-weight:600; margin-bottom:4px; }
+  .br-tbl{ width:100%; border-collapse:collapse; font-size:11px; }
+  .br-tbl th{ text-align:right; font-size:10px; color:var(--muted); font-weight:500; padding:3px 4px; border-bottom:1px solid var(--border); }
+  .br-tbl th:first-child, .br-tbl td:first-child{ text-align:left; }
+  .br-tbl td{ text-align:right; padding:4px; font-family:'IBM Plex Mono',monospace; border-bottom:1px solid var(--border); }
+  .br-tbl td:first-child{ font-family:'IBM Plex Sans','PingFang TC',sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:140px; }
+  .br-tbl tr.hit td{ background:var(--warn-dim); color:var(--warn); font-weight:600; }
+  .br-tbl tr.hit2 td:first-child{ color:var(--warn); font-weight:600; }
+  .no-data{ max-width:1320px; margin:0 auto 14px; padding:12px 16px; background:var(--warn-dim); color:var(--warn);
+    border-radius:8px; font-size:13px; line-height:1.7; }
+
+  footer{ max-width:1320px; margin:26px auto 0; font-size:11px; color:var(--muted); text-align:center; }
+  @media (max-width: 860px){
+    .layout{ grid-template-columns: 1fr; }
+    .detail-panel{ position: static; }
+    .kpi-row{ grid-template-columns: repeat(2,1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>籌碼觀察儀表板</h1>
+    <div class="date" id="headerDate">載入中…</div>
+  </div>
+  <div class="legend">
+    <span><i class="dot" style="background:var(--buy)"></i>買超/大買</span>
+    <span><i class="dot" style="background:var(--sell)"></i>賣超/大賣</span>
+  </div>
+</header>
+
+<div class="top-bars">
+  <div class="market-bar" id="marketBar">
+    <div class="market-bar-main" id="marketBarMain"></div>
+    <div class="market-bar-detail">
+      <div class="market-bar-detail-inner" id="marketBarDetail"></div>
+    </div>
+  </div>
+
+  <div class="market-bar" id="favTopBar">
+    <div class="market-bar-main" id="favTopMain"></div>
+    <div class="market-bar-detail">
+      <div style="padding:16px 18px;" id="favTopDetail"></div>
+    </div>
+  </div>
+</div>
+
+<div class="kpi-row">
+  <div class="kpi" data-filter="all" id="kpiCardTotal"><div class="label">今日掃描股票數 <span class="info-icon" data-tooltip="這次分析總共檢視過的股票數量。系統會對全部上市櫃一般個股（約1,850檔，不含ETF）掃描外資買賣超資料，作為篩選候選股的母體範圍。" onclick="event.stopPropagation()">i</span></div><div class="value num" id="kpiScanned">—</div></div>
+  <div class="kpi" data-filter="all" id="kpiCardCandidate"><div class="label">Stage A 候選股 <span class="info-icon" data-tooltip="從全市場股票中，符合「巨量」（當日買賣超明顯超出近期常態）或「連續」（連續3天以上同方向買賣）任一條件，被篩選出來進入下一階段細部分析的股票。" onclick="event.stopPropagation()">i</span> <span class="kpi-hint">點看名單 ›</span></div><div class="value num" id="kpiTotal">—</div></div>
+  <div class="kpi warn" data-filter="雙重符合" id="kpiCardBoth"><div class="label">★雙重符合(重點) <span class="info-icon tt-right" data-tooltip="同時符合「巨量」與「連續」兩項條件的股票，代表訊號最強——不只是單日爆量，而是已經連續買賣中還出現異常放大的量。建議優先關注。" onclick="event.stopPropagation()">i</span> <span class="kpi-hint">點看名單 ›</span></div><div class="value num" id="kpiBoth">—</div></div>
+  <div class="kpi buy" data-filter="confirmed" id="kpiCardConfirmed"><div class="label">分點符合 <span class="info-icon tt-right" data-tooltip="分點自動判斷符合的股票數。標準：外資買超的股票，美商高盛要在當日買超前 15 名；外資賣超則要在賣超前 15 名；並且至少有 1 家指定的外資券商（摩根、美林、花旗、瑞銀等）也在同方向。資料來自富邦 e 財網，約 18:30 後更新。" onclick="event.stopPropagation()">i</span> <span class="kpi-hint">點看名單 ›</span></div><div class="value num" id="kpiConfirmed">—</div></div>
+</div>
+
+<div class="layout">
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>今日候選股排名（點列查看外資細節與分點）</h2>
+      <div class="sub" id="rowCountTop"></div>
+    </div>
+    <div class="controls">
+      <input class="search" id="searchBox" placeholder="搜尋股票代號或名稱...">
+      <div class="filter-btn active" data-filter="all">全部</div>
+      <div class="filter-btn" data-filter="僅巨量">僅巨量</div>
+      <div class="filter-btn" data-filter="僅連續">僅連續</div>
+      <div class="filter-btn" data-filter="雙重符合">★雙重符合</div>
+      <div class="filter-btn" data-filter="confirmed">分點符合</div>
+      <div class="filter-btn" data-filter="fav" id="favChip">☆ 收藏</div>
+    </div>
+    <div class="fav-bar" id="favBar" hidden></div>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th class="star-col"></th>
+            <th>股票</th>
+            <th>漲跌(昨收→今收) <span class="info-icon" data-tooltip="今日收盤價相對昨日收盤價的變化。紅色代表上漲、綠色代表下跌，跟股票本身的籌碼訊號（買超/賣超）是兩件不同的事，僅供對照參考。">i</span></th>
+            <th>外資方向 <span class="info-icon" data-tooltip="外資今日買賣超的方向。買超代表外資淨買進、賣超代表外資淨賣出，是後續所有判斷的基礎原始資料。">i</span></th>
+            <th>Stage A 分類 <span class="info-icon" data-tooltip="僅巨量：當日/前一日外資買賣超明顯超出近期常態。僅連續：外資連續3天以上同方向買賣。★雙重符合：兩者皆符合，訊號最強，建議優先關注。">i</span></th>
+            <th class="num-col" data-sort="inst">外資買賣超 <span class="info-icon tt-right" data-tooltip="外資當日實際買超或賣超的張數，正值代表買超、負值代表賣超。這是巨量與連續兩項條件計算的原始依據。">i</span></th>
+            <th class="num-col" data-sort="streak">連續天數 <span class="info-icon tt-right" data-tooltip="外資連續同方向買或賣已經第幾天。連續5天以上會標示🔥代表強訊號，未達3天則不算符合「連續」條件。">i</span></th>
+            <th>分點 <span class="info-icon tt-right" data-tooltip="自動判斷：高盛要在和外資同方向的前 15 名券商內，且至少有 1 家指定外資券商也同方向，才顯示「✓ 符合」。不符會寫原因（例如高盛反向）。「未取得」代表分點資料還沒更新，之後的排程會自動補上。">i</span></th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+    <div class="row-count" id="rowCount"></div>
+  </section>
+
+  <aside class="panel detail-panel" id="detailPanel">
+    <div class="detail-empty">
+      <div class="icon">◱</div>
+      <div>點選左側任一股票<br>查看外資籌碼與分點</div>
+    </div>
+  </aside>
+
+</div>
+
+<div class="fav-pop" id="favPop" hidden></div>
+<footer id="footerNote"></footer>
+
+<script src="data.js"></script>
+<script>
+// ==================== 資料載入：data.js 由 main.py 每天產生 ====================
+const D = window.STOCK_DATA || null;
+
+const CATEGORY_RANK = {"雙重符合":0,"僅巨量":1,"僅連續":2};
+
+const stocks = (D ? D.stocks : []).map(s => ({
+  ...s,
+  instNet: s.foreignNet,
+  trustNet: s.trustNet ?? 0,
+  dealerNet: s.dealerNet ?? 0,
+  branch: s.branch ?? null,
+  closePrice: s.closePrice ?? null, prevClose: s.prevClose ?? null, changePct: s.changePct ?? null,
+  volume: s.volume ?? null, pe: s.pe ?? null, dividendYield: s.dividendYield ?? null,
+  // data.js 的 history 是由舊到新，畫面需要由新到舊
+  history: (s.history || []).slice().reverse().map(h => ({ ...h, date: h.date.slice(5).replace("-", "/"), price: h.price ?? null }))
+}));
+
+// ---- 分點判斷：由 main.py 從富邦 e 財網抓回當日買超/賣超前 15 名後自動判斷 ----
+// 回傳 "ok"（符合）、"no"（不符）、null（尚未取得）
+function checkStatus(id){
+  const x = stocks.find(t => t.id === id);
+  return x && x.branch ? x.branch.status : null;
+}
+function branchWhy(s){
+  const b = s.branch; if(!b) return "";
+  if(b.status === "ok") return "";
+  if(b.gsWeak) return "高盛規模不足";
+  if(b.gsSide && b.gsSide !== s.direction) return "高盛反向";
+  if(!b.gsSide) return "高盛未入前15";
+  return "同向外資券商不足";
+}
+
+let currentFilter = "all";
+
+// ---- 全市場外資概況（由 data.js 的 market 欄位，只含一般個股；指數與股價行情尚未接上）----
+const market = D && D.market ? D.market : null;
+function sgn(n){ return n >= 0 ? "+" : ""; }
+function colorOf(n){ return n >= 0 ? "var(--buy)" : "var(--sell)"; }
+
+function renderMarketBar(){
+  const main = document.getElementById("marketBarMain");
+  const detail = document.getElementById("marketBarDetail");
+  if(!market){
+    main.innerHTML = `<div class="idx-name">大盤</div><div class="portfolio-empty">尚無資料，請先執行 main.py</div>`;
+    detail.innerHTML = "";
+    return;
+  }
+  const f0 = v => v == null ? "－" : v.toLocaleString();
+  const f2 = v => v.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const net = n => `<div class="v" style="color:${colorOf(n)}">${sgn(n)}${Math.round(n).toLocaleString()}</div>`;
+  const hasIdx = market.indexClose != null;
+  const up = (market.indexChange ?? 0) >= 0;
+  const c = up ? "var(--buy)" : "var(--sell)";
+
+  main.innerHTML = hasIdx ? `
+    <div class="idx-name">加權指數</div>
+    <div class="idx-value">${f2(market.indexClose)}</div>
+    <div class="idx-chg" style="color:${c}">${up ? "▲" : "▼"} ${market.indexChange == null ? "－" : f2(Math.abs(market.indexChange))} (${market.indexPct == null ? "－" : sgn(market.indexPct) + market.indexPct + "%"})</div>
+    <div class="breadth">
+      <span>上漲 <b style="color:var(--buy)">${f0(market.advancers)}</b></span>
+      <span>下跌 <b style="color:var(--sell)">${f0(market.decliners)}</b></span>
+      <span>平盤 <b>${f0(market.unchanged)}</b></span>
+    </div>
+    <div class="chevron">今日大盤概況 <span class="arrow">▾</span></div>
+  ` : `
+    <div class="idx-name">外資全市場買賣超</div>
+    <div class="idx-value" style="color:${colorOf(market.foreignNet)}">${sgn(market.foreignNet)}${Math.round(market.foreignNet).toLocaleString()}<span style="font-size:12px;font-weight:500"> 張</span></div>
+    <div class="chevron" style="margin-left:auto">三大法人概況 <span class="arrow">▾</span></div>
+  `;
+  detail.innerHTML = `
+    <div class="market-stat"><div class="l">成交金額(億元)</div><div class="v">${f0(market.turnoverYi)}</div></div>
+    <div class="market-stat"><div class="l">外資買賣超(張)</div>${net(market.foreignNet)}</div>
+    <div class="market-stat"><div class="l">投信買賣超(張)</div>${net(market.trustNet)}</div>
+    <div class="market-stat"><div class="l">自營商買賣超(張)</div>${net(market.dealerNet)}</div>
+  `;
+}
+renderMarketBar();
+
+document.getElementById("marketBar").addEventListener("click", () => {
+  document.getElementById("marketBar").classList.toggle("expanded");
+});
+document.getElementById("favTopBar").addEventListener("click", () => {
+  document.getElementById("favTopBar").classList.toggle("expanded");
+});
+
+// ==================== 收藏夾（存在瀏覽器 localStorage，每個人各自一份）====================
+const FAV_KEY = "fav-v1";
+let favState = { folders: [], items: {} };   // folders:[{id,name}]  items:{股票代號:[收藏夾id,...]}（空陣列 = 未分類）
+let favFolder = "all";                       // 收藏檢視裡目前選的：all / none / 收藏夾id
+let favAdding = false, favDelArmed = false, favPop = null;
+
+function esc(t){ return String(t).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function loadFavs(){
+  try{
+    const o = JSON.parse(localStorage.getItem(FAV_KEY) || "null");
+    if(o && Array.isArray(o.folders) && o.items && typeof o.items === "object"){
+      const fl = o.folders.filter(f => f && f.id && typeof f.name === "string");
+      const ids = new Set(fl.map(f => f.id));
+      const items = {};
+      Object.keys(o.items).forEach(k => { items[k] = (Array.isArray(o.items[k]) ? o.items[k] : []).filter(x => ids.has(x)); });
+      favState = { folders: fl, items };
+    }
+  }catch(e){ /* 讀不到就當作沒有收藏 */ }
+}
+function saveFavs(){ try{ localStorage.setItem(FAV_KEY, JSON.stringify(favState)); }catch(e){ console.error("儲存收藏失敗", e); } }
+function isFav(id){ return Object.prototype.hasOwnProperty.call(favState.items, id); }
+function favCount(){ return Object.keys(favState.items).length; }
+function folderCount(fid){
+  return Object.keys(favState.items).filter(id => fid === "all" ? true : fid === "none" ? favState.items[id].length === 0 : favState.items[id].includes(fid)).length;
+}
+function newFolderId(){ return "f" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+function cleanName(v){ return String(v || "").trim().slice(0, 12); }
+function nameTaken(name, exceptId){ return favState.folders.some(f => f.name === name && f.id !== exceptId); }
+function stubOf(id){   // 收藏了、但今天沒被篩選出來的股票：用全市場收盤價顯示
+  const q = D && D.quotes ? D.quotes[id] : null;
+  const close = q ? q[1] : null, prev = q ? q[2] : null;
+  const pct = (close != null && prev) ? Number(((close - prev) / prev * 100).toFixed(2)) : null;
+  return { id, name: q ? q[0] : id, stub: true, closePrice: close, prevClose: prev, changePct: pct, market: "" };
+}
+function renderFavTop(){
+  const main = document.getElementById("favTopMain"), det = document.getElementById("favTopDetail");
+  const ids = Object.keys(favState.items);
+  if(!ids.length){
+    main.innerHTML = `<div class="idx-name">我的收藏</div><div class="portfolio-empty">還沒有收藏，點股票左邊的 ☆ 開始</div><div class="chevron" style="margin-left:auto;">說明 <span class="arrow">▾</span></div>`;
+    det.innerHTML = `<div class="portfolio-empty" style="line-height:1.8">收藏的股票會依收藏夾分組顯示在這裡，每天更新股價與漲跌。<br>點表格每一列最左邊的 ☆ 就能加入收藏。</div>`;
+    return;
+  }
+  const info = id => stocks.find(x => x.id === id) || stubOf(id);
+  const all = ids.map(info);
+  const up = all.filter(x => x.changePct > 0).length, down = all.filter(x => x.changePct < 0).length;
+  const flat = all.filter(x => x.changePct === 0).length;
+  main.innerHTML = `<div class="idx-name">我的收藏</div>
+    <div class="idx-value" style="color:var(--warn)">★ ${ids.length}<span style="font-size:12px;color:var(--muted);font-weight:500"> 檔</span></div>
+    <div class="breadth"><span>今日 上漲 <b style="color:var(--buy)">${up}</b></span><span>下跌 <b style="color:var(--sell)">${down}</b></span><span>平盤 <b>${flat}</b></span></div>
+    <div class="chevron">收藏明細 <span class="arrow">▾</span></div>`;
+  const groups = favState.folders.map(f => ({ key: f.id, name: f.name, ids: ids.filter(id => favState.items[id].includes(f.id)) }))
+    .concat([{ key: "none", name: "未分類", ids: ids.filter(id => favState.items[id].length === 0) }])
+    .filter(g => g.ids.length);
+  const row = (g, id) => {
+    const x = info(id);
+    const c = x.changePct == null ? 'var(--muted)' : x.changePct === 0 ? 'var(--muted)' : (x.changePct > 0 ? 'var(--buy)' : 'var(--sell)');
+    const tag = x.stub ? '<span style="color:var(--muted)">今日未入選</span>'
+      : `<span style="color:${x.category === '雙重符合' ? 'var(--warn)' : (x.direction === 'buy' ? 'var(--buy)' : 'var(--sell)')}">${x.category === '雙重符合' ? '★ ' : ''}${x.category}</span>`;
+    return `<div class="fav-g-row" data-jump="${id}" data-key="${g.key}" role="button" tabindex="0">
+      <div class="nm"><b>${id}</b><span>${esc(x.name)}</span></div>
+      <div class="px" style="color:${c}">${x.closePrice != null ? fmtPx(x.closePrice) : '－'}${x.changePct != null ? ` <small>${x.changePct > 0 ? '▲' : x.changePct < 0 ? '▼' : ''}${Math.abs(x.changePct)}%</small>` : ''}</div>
+      <div class="tg">${tag}</div></div>`;
+  };
+  det.innerHTML = groups.map(g => `<div class="fav-g"><div class="fav-g-h">${esc(g.name)} <span class="n">${g.ids.length}</span></div>${g.ids.map(id => row(g, id)).join("")}</div>`).join("") +
+    `<button type="button" class="fp-btn fav-go" id="favGoBtn">在下方清單管理收藏 →</button>`;
+  det.onclick = e => {
+    e.stopPropagation();
+    const r = e.target.closest("[data-jump]");
+    if(r) jumpToFav(r.dataset.key, r.dataset.jump);
+    else if(e.target.closest("#favGoBtn")) jumpToFav("all", null);
+  };
+  det.onkeydown = e => { if(e.key === "Enter"){ const r = e.target.closest("[data-jump]"); if(r) jumpToFav(r.dataset.key, r.dataset.jump); } };
+}
+function jumpToFav(key, id){
+  favFolder = key; favDelArmed = false;
+  applyFilter("fav", null);
+  if(id){
+    selectedId = id; render(); renderDetail();
+    const tr = document.querySelector(`#tableBody tr[data-id="${id}"]`);
+    if(tr) tr.scrollIntoView({ behavior: "smooth", block: "center" });
+  } else {
+    document.getElementById("searchBox").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+}
+function refreshFavUI(){
+  render(); renderFavBar(); renderFavPop();
+  if(selectedId && favPop && favPop.id === selectedId) renderDetail();
+}
+
+let currentSearch = "";
+let selectedId = null;
+
+function fmtPx(v){   // 股價固定顯示 2 位小數，例如 754.20
+  return Number(v).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+function fmtNum(n){
+  return n >= 0 ? "+" + n.toLocaleString() : n.toLocaleString();
+}
+
+function render(){
+  const tbody = document.getElementById("tableBody");
+  const inFav = currentFilter === "fav";
+  let filtered = inFav
+    ? Object.keys(favState.items)
+        .filter(id => favFolder === "all" ? true : favFolder === "none" ? favState.items[id].length === 0 : favState.items[id].includes(favFolder))
+        .map(id => stocks.find(x => x.id === id) || stubOf(id))
+        .filter(s => !currentSearch || s.id.includes(currentSearch) || s.name.includes(currentSearch))
+    : stocks.filter(s => {
+    if(currentFilter === "confirmed" && checkStatus(s.id) !== "ok") return false;
+    if(["僅巨量","僅連續","雙重符合"].includes(currentFilter) && s.category !== currentFilter) return false;
+    if(currentSearch && !(s.id.includes(currentSearch) || s.name.includes(currentSearch))) return false;
+    return true;
+  });
+  if(!inFav) filtered = filtered.slice();
+
+  // 雙重符合排最前面，其次僅巨量、僅連續；同類依外資買賣超絕對值（張）由大到小
+  const rk = x => x.stub ? 3 : CATEGORY_RANK[x.category];
+  filtered = [...filtered].sort((a,b) =>
+    (rk(a) - rk(b)) || (a.stub ? a.id.localeCompare(b.id) : Math.abs(b.instNet) - Math.abs(a.instNet)));
+
+  const dash = '<span style="color:var(--muted)">－</span>';
+  const starCell = s => `<td class="star-col"><button type="button" class="star ${isFav(s.id) ? 'on' : ''}" data-star="${s.id}" aria-label="${isFav(s.id) ? '編輯收藏' : '加入收藏'} ${s.id}" title="${isFav(s.id) ? '編輯收藏' : '加入收藏'}">${isFav(s.id) ? '★' : '☆'}</button></td>`;
+  const pxCell = s => {
+    if(s.closePrice == null) return dash;
+    const flat = s.changePct === 0, up = s.changePct >= 0;
+    const c = flat ? 'var(--muted)' : (up ? 'var(--buy)' : 'var(--sell)');
+    return `<span style="color:var(--muted)">${s.prevClose != null ? fmtPx(s.prevClose) : '－'}</span><span style="color:var(--muted)"> → </span><span style="color:${c};font-weight:600">${fmtPx(s.closePrice)}</span>${s.changePct != null ? `<span style="color:${c}"> ${flat ? '' : (up ? '▲' : '▼')}${Math.abs(s.changePct)}%</span>` : ''}`;
+  };
+  tbody.innerHTML = filtered.map(s => {
+    if(s.stub){
+      return `<tr class="${s.id === selectedId ? 'selected' : ''}" data-id="${s.id}">${starCell(s)}
+        <td><b>${s.id}</b> <span class="stock-id">${esc(s.name)}</span></td>
+        <td class="num-col">${pxCell(s)}</td>
+        <td>${dash}</td>
+        <td><span class="badge mid">今日未入選</span></td>
+        <td class="num-col">${dash}</td><td class="num-col">${dash}</td><td>${dash}</td></tr>`;
+    }
+    const dirBadgeClass = s.direction === "buy" ? "buy" : "sell";
+    const dirBadgeText = s.direction === "buy" ? "買超" : "賣超";
+    const catClass = s.category === "雙重符合" ? "warn" : (s.direction === "buy" ? "buy" : "sell");
+    const catPrefix = s.category === "雙重符合" ? "★ " : "";
+    const st = checkStatus(s.id);
+    const confirmBadge = st === "ok"
+      ? `<span class="badge warn">✓ 符合</span>`
+      : st === "no"
+        ? `<span style="color:var(--muted);font-size:11px">✗ ${branchWhy(s)}</span>`
+        : `<span style="color:var(--muted);font-size:11px">－ 未取得</span>`;
+    let priceCell = dash;
+    if(s.closePrice != null){
+      const flatPx = s.changePct === 0;
+      const priceUp = s.changePct >= 0;
+      const priceColor = flatPx ? 'var(--muted)' : (priceUp ? 'var(--buy)' : 'var(--sell)');
+      priceCell = `<span style="color:var(--muted)">${fmtPx(s.prevClose)}</span>
+        <span style="color:var(--muted)"> → </span>
+        <span style="color:${priceColor};font-weight:600">${fmtPx(s.closePrice)}</span>
+        <span style="color:${priceColor}"> ${flatPx ? '' : (priceUp ? '▲' : '▼')}${Math.abs(s.changePct)}%</span>`;
+    }
+    return `<tr class="${s.id === selectedId ? 'selected' : ''} ${s.category === '雙重符合' ? 'row-highlight' : ''}" data-id="${s.id}">
+      ${starCell(s)}
+      <td><b>${s.id}</b> <span class="stock-id">${s.name}</span></td>
+      <td class="num-col">${priceCell}</td>
+      <td><span class="badge ${dirBadgeClass}">${dirBadgeText}</span></td>
+      <td><span class="badge ${catClass}">${catPrefix}${s.category}</span></td>
+      <td class="num-col" style="color:${s.instNet >= 0 ? 'var(--buy)' : 'var(--sell)'}">${fmtNum(Math.round(s.instNet))}</td>
+      <td class="num-col">${s.streakDays}天${s.isStrongStreak ? ' 🔥' : ''}</td>
+      <td>${confirmBadge}</td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:28px 0">${
+    inFav ? (favCount() === 0 ? '還沒有收藏。點股票左邊的 ☆，就能加入收藏。' : (currentSearch ? '收藏裡沒有符合搜尋的股票' : '這個收藏夾還沒有股票')) :
+    stocks.length === 0 ? '目前沒有資料。請先執行 main.py，並確認 data.js 與這個網頁放在同一個資料夾。' : '沒有符合條件的股票'}</td></tr>`;
+
+  document.getElementById("rowCount").textContent = inFav ? `顯示 ${filtered.length} / 共 ${favCount()} 檔收藏` : `顯示 ${filtered.length} / 共 ${stocks.length} 檔候選股`;
+  document.getElementById("favChip").textContent = "☆ 收藏" + (favCount() ? ` (${favCount()})` : "");
+  renderFavTop();
+  document.getElementById("rowCountTop").textContent = `共 ${stocks.length} 檔`;
+  document.getElementById("kpiScanned").textContent = D ? D.scannedCount.toLocaleString() : "—";
+  document.getElementById("kpiTotal").textContent = stocks.length;
+  document.getElementById("kpiBoth").textContent = stocks.filter(s => s.category === "雙重符合").length;
+  document.getElementById("kpiConfirmed").textContent = stocks.filter(s => checkStatus(s.id) === "ok").length;
+
+  tbody.querySelectorAll("[data-star]").forEach(b => b.addEventListener("click", e => {
+    e.stopPropagation(); onStarClick(b.dataset.star, b);
+  }));
+  tbody.querySelectorAll("tr[data-id]").forEach(tr => {
+    tr.addEventListener("click", () => {
+      selectedId = tr.dataset.id;
+      render();
+      renderDetail();
+    });
+  });
+}
+
+function renderComboChart(history){
+  const W = 336, H = 190, padL = 46, padR = 40, padT = 10, padB = 20;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const days = [...history].reverse(); // 由舊到新畫（左到右）
+  const hasPrice = days.some(d => d.price != null);
+
+  const stackTotals = days.map(d => {
+    let pos = 0, neg = 0;
+    [d.foreign, d.trust, d.dealer].forEach(v => v >= 0 ? pos += v : neg += v);
+    return { pos, neg };
+  });
+  const maxPos = Math.max(...stackTotals.map(t => t.pos), 1);
+  const maxNeg = Math.max(...stackTotals.map(t => Math.abs(t.neg)), 1);
+  const maxAbs = Math.max(maxPos, maxNeg);
+  const zeroY = padT + plotH / 2;
+  const scaleY = (plotH / 2) / maxAbs;
+
+  let minP = 0, maxP = 1, priceY = () => 0;
+  if(hasPrice){
+    const prices = days.map(d => d.price).filter(p => p != null);
+    minP = Math.min(...prices); maxP = Math.max(...prices);
+    const priceRange = (maxP - minP) || 1;
+    priceY = p => padT + plotH - ((p - minP) / priceRange) * plotH;
+  }
+
+  const n = days.length;
+  const bw = Math.min(18, plotW / n * 0.55);
+  const xFor = i => padL + (plotW / n) * (i + 0.5);
+
+  let bars = "";
+  days.forEach((d, i) => {
+    const x = xFor(i) - bw / 2;
+    let posY = zeroY, negY = zeroY;
+    [["foreign","var(--buy)"],["trust","#E9825A"],["dealer","#B98CD9"]].forEach(([key,color]) => {
+      const v = d[key];
+      if(v === 0) return;
+      const h = Math.abs(v) * scaleY;
+      if(v > 0){ bars += `<rect x="${x}" y="${posY - h}" width="${bw}" height="${h}" fill="${color}"/>`; posY -= h; }
+      else{ bars += `<rect x="${x}" y="${negY}" width="${bw}" height="${h}" fill="${color}" opacity="0.85"/>`; negY += h; }
+    });
+  });
+
+  let line = "", dots = "", yTicksRight = "";
+  if(hasPrice){
+    const withP = days.map((d,i) => ({d,i})).filter(o => o.d.price != null);
+    line = `<polyline points="${withP.map(o => `${xFor(o.i)},${priceY(o.d.price)}`).join(" ")}" fill="none" stroke="#F0A63A" stroke-width="1.6"/>`;
+    dots = withP.map(o => `<circle class="price-dot" cx="${xFor(o.i)}" cy="${priceY(o.d.price)}" r="3.4" fill="#F0A63A" style="cursor:pointer" data-date="${o.d.date}" data-price="${o.d.price}"/>`).join("");
+    yTicksRight = [maxP, (maxP+minP)/2, minP].map(v => {
+      const y = priceY(v);
+      return `<text x="${W-padR+6}" y="${y+3}" font-size="9" fill="#868C97" font-family="IBM Plex Mono">${Math.round(v).toLocaleString()}</text>`;
+    }).join("");
+  }
+
+  const yTicksLeft = [maxAbs, maxAbs/2, 0, -maxAbs/2, -maxAbs].map(v => {
+    const y = zeroY - v * scaleY;
+    return `<text x="${padL-8}" y="${y+3}" text-anchor="end" font-size="9" fill="#868C97" font-family="IBM Plex Mono">${Math.round(v).toLocaleString()}</text>`;
+  }).join("");
+  const xLabels = days.map((d,i) => i % 2 === 0 ? `<text x="${xFor(i)}" y="${H-4}" text-anchor="middle" font-size="9" fill="#868C97" font-family="IBM Plex Mono">${d.date.slice(3)}</text>` : "").join("");
+
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}">
+    <line x1="${padL}" y1="${zeroY}" x2="${W-padR}" y2="${zeroY}" stroke="#2A2F38"/>
+    ${bars}
+    ${line}
+    ${dots}
+    ${yTicksLeft}${yTicksRight}${xLabels}
+  </svg>`;
+}
+
+function branchHtml(s){
+  const b = s.branch;
+  const minP = (D && D.params && D.params.branchMinPartners) || 1;
+  const gsRank = (D && D.params && D.params.branchGsMaxRank) || 15, gsLots = (D && D.params && D.params.branchGsMinLots) || 0;
+  const rule = `<div class="br-rule">規則：<b>美商高盛</b>要在和外資同方向（${s.direction === 'buy' ? '買超' : '賣超'}）的前 ${gsRank} 名${gsLots ? `、至少 ${gsLots.toLocaleString()} 張` : ''}，且至少 <b>${minP}</b> 家指定外資券商也在同方向。</div>`;
+  const links = `<div class="check-links"><a href="https://histock.tw/stock/brokertrace.aspx?bno=1480&no=${s.id}" target="_blank" rel="noopener noreferrer">用 HiStock 自行核對 ↗</a></div>`;
+  if(!b) return rule + `<div class="br-rule">這檔的分點資料還沒取得。分點約 18:30 後才會更新，之後的排程會自動補上，不用手動處理。</div>` + links;
+  const isGs = n => n.includes("高盛");
+  const isPartner = n => b.partners.some(p => p.name === n);
+  const tbl = (title, rows, color) => `<div class="br-col"><h4 style="color:${color}">${title}</h4><table class="br-tbl">
+    <thead><tr><th>券商</th><th>買進</th><th>賣出</th><th>淨額</th></tr></thead><tbody>${
+      rows.slice(0, 8).map(r => `<tr class="${isGs(r.name) ? 'hit' : (isPartner(r.name) ? 'hit2' : '')}"><td title="${esc(r.name)}">${esc(r.name)}</td><td>${r.buy.toLocaleString()}</td><td>${r.sell.toLocaleString()}</td><td>${r.net.toLocaleString()}</td></tr>`).join("") ||
+      '<tr><td colspan="4" style="text-align:center;color:var(--muted)">無資料</td></tr>'}</tbody></table></div>`;
+  const gsTxt = b.gsSide ? `高盛${b.gsSide === 'buy' ? '買超' : '賣超'} ${b.gsNet.toLocaleString()} 張${b.gsRank ? `（第 ${b.gsRank} 名）` : ''}` : '高盛不在前 15 名';
+  const ptxt = b.partners.length ? `同向外資券商：${b.partners.map(p => esc(p.name)).join("、")}` : '同向外資券商：無';
+  return rule + `<div class="br-result">
+      <span class="badge ${b.status === 'ok' ? 'warn' : ''}" ${b.status === 'ok' ? '' : 'style="background:var(--surface-2);color:var(--muted)"'}>${b.status === 'ok' ? '✓ 符合' : '✗ 不符'}</span>
+      <span class="why">${gsTxt}；${ptxt}</span></div>
+    <div class="br-grid">${tbl('買超前 8', b.buy, 'var(--buy)')}${tbl('賣超前 8', b.sell, 'var(--sell)')}</div>
+    <div class="br-rule" style="margin-top:8px">黃色底＝高盛；黃字＝同向的指定外資券商。單位：張。資料來源：富邦 e 財網（非官方）。</div>` + links;
+}
+function renderDetailMain(){
+  const panel = document.getElementById("detailPanel");
+  if(!selectedId){
+    panel.innerHTML = `<div class="detail-empty"><div class="icon">◱</div><div>點選左側任一股票<br>查看外資籌碼與分點</div></div>`;
+    return;
+  }
+  const s = stocks.find(x => x.id === selectedId);
+  if(!s){
+    if(isFav(selectedId)){ renderStubDetail(selectedId); return; }
+    selectedId = null; renderDetail(); return;
+  }
+  const st = checkStatus(s.id);
+  const hasPrice = s.history.some(h => h.price != null);
+  const dash = '<span style="color:var(--muted)">－</span>';
+  const col = n => n >= 0 ? 'var(--buy)' : 'var(--sell)';
+
+  const priceLine = s.closePrice != null
+    ? `<div class="price-line">
+         <div class="price">${fmtPx(s.closePrice)}</div>
+         <div class="chg" style="color:${s.changePct === 0 ? 'var(--muted)' : col(s.changePct)}">${s.changePct > 0 ? '+' : ''}${s.changePct}%</div>
+         <div class="vol">量 ${s.volume.toLocaleString()} 張</div>
+       </div>`
+    : `<div class="price-line"><div class="vol">股價與成交量資料尚未接上</div></div>`;
+
+  panel.innerHTML = `
+    <div class="detail-title">${s.id} ${s.name} ${starBtn(s.id)}</div>
+    <div class="detail-sub">${s.market} · 資料日期 ${D.dataDate}</div>
+
+    ${priceLine}
+
+    <div class="fund-grid">
+      <div class="fund-box">
+        <div class="l">外資買賣超(張)</div>
+        <div class="v" style="color:${col(s.instNet)}">${fmtNum(Math.round(s.instNet))}</div>
+        <div class="cmp">${s.direction === 'buy' ? '買超' : '賣超'}</div>
+      </div>
+      <div class="fund-box">
+        <div class="l">連續天數</div>
+        <div class="v" style="color:${col(s.instNet)}">${s.streakDays}天${s.isStrongStreak ? ' 🔥' : ''}</div>
+        <div class="cmp">${s.category}</div>
+      </div>
+    </div>
+
+    <div class="section-label" style="margin-top:16px;">基本面參考（僅供對照）</div>
+    <div class="fund-grid">
+      <div class="fund-box">
+        <div class="l">本益比 (PE)</div>
+        <div class="v">${s.pe != null ? s.pe : dash}</div>
+        <div class="cmp">${s.pe != null ? '官方最新公布值' : '虧損或無資料時不顯示'}</div>
+      </div>
+      <div class="fund-box">
+        <div class="l">殖利率</div>
+        <div class="v">${s.dividendYield != null ? s.dividendYield + '%' : dash}</div>
+        <div class="cmp">${s.dividendYield != null ? '官方最新公布值' : '無資料'}</div>
+      </div>
+    </div>
+
+    <div class="section-label" style="margin-top:16px;">三大法人進出（張）</div>
+    <div class="chart-wrap" id="chartWrap">
+      ${renderComboChart(s.history)}
+      <div class="chart-tooltip" id="chartTooltip"></div>
+    </div>
+    <div class="chart-legend">
+      <span><i class="sw" style="background:var(--buy)"></i>外資</span>
+      <span><i class="sw" style="background:#E9825A"></i>投信</span>
+      <span><i class="sw" style="background:#B98CD9"></i>自營商</span>
+      ${hasPrice ? '<span><i class="sw" style="background:#F0A63A;border-radius:50%"></i>收盤價</span>' : ''}
+    </div>
+
+    <div class="inst-scroll" style="margin-top:12px;">
+      <table class="inst-table">
+        <thead><tr><th style="text-align:left">日期</th>${hasPrice ? '<th>收盤價</th>' : ''}<th>外資</th><th>投信</th><th>自營商</th><th>合計</th></tr></thead>
+        <tbody>
+          ${s.history.map((d,i) => {
+            let pc = '';
+            if(hasPrice){
+              const prevPrice = i < s.history.length - 1 ? s.history[i+1].price : d.price;
+              pc = `<td style="color:${d.price >= prevPrice ? 'var(--buy)' : 'var(--sell)'};font-weight:600">${d.price != null ? fmtPx(d.price) : '－'}</td>`;
+            }
+            return `
+            <tr>
+              <td>${d.date}</td>${pc}
+              <td style="color:${col(d.foreign)}">${fmtNum(Math.round(d.foreign))}</td>
+              <td style="color:${col(d.trust)}">${fmtNum(Math.round(d.trust))}</td>
+              <td style="color:${col(d.dealer)}">${fmtNum(Math.round(d.dealer))}</td>
+              <td style="color:${col(d.total)};font-weight:600">${fmtNum(Math.round(d.total))}</td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>
+    </div>
+
+    <hr class="divider">
+
+    <div class="section-label">券商分點（自動）</div>
+    ${branchHtml(s)}
+  `;
+
+  // 收盤價圓點的自訂 tooltip（有股價資料時才會有圓點）
+  const wrap = document.getElementById("chartWrap");
+  const tooltip = document.getElementById("chartTooltip");
+  if(wrap && tooltip){
+    wrap.querySelectorAll(".price-dot").forEach(dot => {
+      dot.addEventListener("mouseenter", () => {
+        const date = dot.getAttribute("data-date");
+        const price = fmtPx(dot.getAttribute("data-price"));
+        tooltip.innerHTML = `<div class="tt-date">${date}</div><div class="tt-price">收盤 ${price}</div>`;
+        tooltip.style.opacity = "1";
+      });
+      dot.addEventListener("mousemove", (e) => {
+        const rect = wrap.getBoundingClientRect();
+        tooltip.style.left = (e.clientX - rect.left) + "px";
+        tooltip.style.top = (e.clientY - rect.top) + "px";
+      });
+      dot.addEventListener("mouseleave", () => { tooltip.style.opacity = "0"; });
+    });
+  }
+}
+
+function starBtn(id){
+  return `<button type="button" class="star ${isFav(id) ? 'on' : ''}" data-star="${id}" title="${isFav(id) ? '編輯收藏' : '加入收藏'}" aria-label="${isFav(id) ? '編輯收藏' : '加入收藏'}">${isFav(id) ? '★' : '☆'}</button>`;
+}
+function renderDetail(){
+  renderDetailMain();
+  document.querySelectorAll("#detailPanel [data-star]").forEach(b => b.addEventListener("click", e => {
+    e.stopPropagation(); onStarClick(b.dataset.star, b);
+  }));
+}
+function renderStubDetail(id){
+  const s = stubOf(id), panel = document.getElementById("detailPanel"), col = n => n >= 0 ? 'var(--buy)' : 'var(--sell)';
+  const tags = favState.items[id].map(fid => (favState.folders.find(f => f.id === fid) || {}).name).filter(Boolean);
+  panel.innerHTML = `
+    <div class="detail-title">${s.id} ${esc(s.name)} ${starBtn(id)}</div>
+    <div class="detail-sub">收藏的股票 · 資料日期 ${D.dataDate}</div>
+    ${s.closePrice != null ? `<div class="price-line"><div class="price">${fmtPx(s.closePrice)}</div>
+      <div class="chg" style="color:${s.changePct === 0 ? 'var(--muted)' : col(s.changePct || 0)}">${s.changePct > 0 ? '+' : ''}${s.changePct ?? ''}${s.changePct != null ? '%' : ''}</div></div>`
+      : `<div class="price-line"><div class="vol">今天沒有這檔的成交資料</div></div>`}
+    <div class="folder-tags">${tags.length ? tags.map(t => `<span class="badge mid">${esc(t)}</span>`).join("") : '<span style="color:var(--muted);font-size:12px">未分類</span>'}</div>
+    <div class="stub-note">這檔今天沒有符合「巨量」或「連續」條件，所以沒有外資細節。它會留在你的收藏裡，股價每天更新；哪天又被篩選出來，就會顯示完整的籌碼資料。</div>`;
+}
+
+// ---- 收藏：星號、彈窗、收藏夾列 ----
+function onStarClick(id, btn){
+  if(!isFav(id)){ favState.items[id] = []; saveFavs(); }
+  const r = btn.getBoundingClientRect();
+  favPop = { id, x: r.left + window.scrollX, y: r.bottom + window.scrollY + 6 };
+  refreshFavUI();
+  const inp = document.getElementById("favNewName"); if(inp && !favState.folders.length) inp.focus();
+}
+function closeFavPop(){ favPop = null; renderFavPop(); }
+function renderFavPop(){
+  const el = document.getElementById("favPop");
+  if(!favPop || !isFav(favPop.id)){ favPop = null; el.hidden = true; return; }
+  const id = favPop.id, mine = favState.items[id];
+  const meta = stocks.find(x => x.id === id) || stubOf(id);
+  el.innerHTML = `
+    <div class="fp-title">${id} ${esc(meta.name)}</div>
+    <div class="fp-sub">已收藏。可以放進一個或多個收藏夾</div>
+    <div class="fp-list">${favState.folders.length ? favState.folders.map(f =>
+      `<label class="fp-row"><input type="checkbox" data-fid="${f.id}" ${mine.includes(f.id) ? 'checked' : ''}> ${esc(f.name)}</label>`).join("")
+      : '<div class="fp-empty">還沒有收藏夾，在下面建立第一個。不放進任何收藏夾，會歸在「未分類」。</div>'}</div>
+    <div class="fp-add"><input class="fav-input" id="favNewName" maxlength="12" placeholder="新增收藏夾名稱"><button type="button" class="fp-btn" id="favNewBtn">建立</button></div>
+    <div class="fp-foot"><button type="button" class="fp-btn danger" id="favRemoveBtn">取消收藏</button></div>`;
+  const W = 244, left = Math.max(8, Math.min(favPop.x, window.scrollX + document.documentElement.clientWidth - W - 8));
+  el.style.left = left + "px"; el.style.top = favPop.y + "px"; el.hidden = false;
+  el.querySelectorAll("input[data-fid]").forEach(cb => cb.addEventListener("change", () => {
+    const list = favState.items[id], fid = cb.dataset.fid, i = list.indexOf(fid);
+    if(cb.checked && i < 0) list.push(fid); else if(!cb.checked && i >= 0) list.splice(i, 1);
+    saveFavs(); refreshFavUI();
+  }));
+  const create = () => {
+    const inp = document.getElementById("favNewName"), name = cleanName(inp.value);
+    if(!name) return;
+    let f = favState.folders.find(x => x.name === name);
+    if(!f){ f = { id: newFolderId(), name }; favState.folders.push(f); }
+    if(!favState.items[id].includes(f.id)) favState.items[id].push(f.id);
+    saveFavs(); refreshFavUI();
+  };
+  document.getElementById("favNewBtn").addEventListener("click", create);
+  document.getElementById("favNewName").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); create(); } });
+  document.getElementById("favRemoveBtn").addEventListener("click", () => {
+    delete favState.items[id]; saveFavs(); favPop = null;
+    if(selectedId === id && currentFilter === "fav" && !stocks.find(x => x.id === id)){ selectedId = null; }
+    render(); renderFavBar(); renderFavPop(); renderDetail();
+  });
+}
+document.addEventListener("click", e => {
+  if(!favPop) return;
+  // 用事件路徑判斷：彈窗內容重畫後，被點的按鈕已脫離頁面，closest() 會誤判成「點到外面」
+  const path = e.composedPath ? e.composedPath() : [];
+  if(path.includes(document.getElementById("favPop")) || path.some(n => n.dataset && n.dataset.star)) return;
+  closeFavPop();
+});
+document.addEventListener("keydown", e => { if(e.key === "Escape" && favPop) closeFavPop(); });
+
+function renderFavBar(){
+  const bar = document.getElementById("favBar");
+  if(currentFilter !== "fav"){ bar.hidden = true; return; }
+  if(favFolder !== "all" && favFolder !== "none" && !favState.folders.some(f => f.id === favFolder)) favFolder = "all";
+  const chip = (key, label) => `<button type="button" class="fav-chip ${favFolder === key ? 'active' : ''}" data-ff="${key}">${label} <span style="opacity:.7">${folderCount(key)}</span></button>`;
+  const cur = favState.folders.find(f => f.id === favFolder);
+  bar.innerHTML = chip("all", "全部收藏") + chip("none", "未分類") +
+    favState.folders.map(f => chip(f.id, esc(f.name))).join("") +
+    (favAdding
+      ? `<input class="fav-input" id="favFolderNew" maxlength="12" placeholder="收藏夾名稱"><button type="button" class="fp-btn" id="favFolderNewOk">建立</button><button type="button" class="fp-btn" id="favFolderNewCancel">取消</button>`
+      : `<button type="button" class="fav-chip add" id="favFolderAdd">＋ 新增收藏夾</button>`) +
+    (cur ? `<div class="fav-manage"><span style="font-size:12px;color:var(--muted)">管理這個收藏夾</span>
+      <input class="fav-input" id="favRenameInput" maxlength="12" value="${esc(cur.name)}" aria-label="收藏夾名稱">
+      <button type="button" class="fp-btn" id="favRenameBtn">儲存名稱</button>
+      <button type="button" class="fp-btn danger ${favDelArmed ? 'armed' : ''}" id="favDeleteBtn">${favDelArmed ? '再按一次確認刪除' : '刪除收藏夾'}</button>
+      <span style="font-size:11px;color:var(--muted)">刪除不會移除股票，只是不再分到這一類</span></div>` : "");
+  bar.hidden = false;
+  bar.querySelectorAll("[data-ff]").forEach(b => b.addEventListener("click", () => {
+    favFolder = b.dataset.ff; favDelArmed = false; render(); renderFavBar();
+  }));
+  const add = document.getElementById("favFolderAdd");
+  if(add) add.addEventListener("click", () => { favAdding = true; renderFavBar(); document.getElementById("favFolderNew").focus(); });
+  const ok = document.getElementById("favFolderNewOk");
+  if(ok){
+    const make = () => {
+      const name = cleanName(document.getElementById("favFolderNew").value);
+      if(!name){ return; }
+      let f = favState.folders.find(x => x.name === name);
+      if(!f){ f = { id: newFolderId(), name }; favState.folders.push(f); saveFavs(); }
+      favFolder = f.id; favAdding = false; render(); renderFavBar();
+    };
+    ok.addEventListener("click", make);
+    document.getElementById("favFolderNew").addEventListener("keydown", e => {
+      if(e.key === "Enter"){ e.preventDefault(); make(); }
+      if(e.key === "Escape"){ favAdding = false; renderFavBar(); }
+    });
+    document.getElementById("favFolderNewCancel").addEventListener("click", () => { favAdding = false; renderFavBar(); });
+  }
+  const rn = document.getElementById("favRenameBtn");
+  if(rn){
+    const doRename = () => {
+      const name = cleanName(document.getElementById("favRenameInput").value);
+      if(!name || nameTaken(name, cur.id)){ document.getElementById("favRenameInput").style.borderColor = "var(--buy)"; return; }
+      cur.name = name; saveFavs(); render(); renderFavBar();
+    };
+    rn.addEventListener("click", doRename);
+    document.getElementById("favRenameInput").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); doRename(); } });
+    document.getElementById("favDeleteBtn").addEventListener("click", () => {
+      if(!favDelArmed){ favDelArmed = true; renderFavBar(); setTimeout(() => { if(favDelArmed){ favDelArmed = false; renderFavBar(); } }, 3500); return; }
+      favState.folders = favState.folders.filter(f => f.id !== cur.id);
+      Object.keys(favState.items).forEach(k => { favState.items[k] = favState.items[k].filter(x => x !== cur.id); });
+      favFolder = "all"; favDelArmed = false; saveFavs(); render(); renderFavBar();
+    });
+  }
+}
+
+document.getElementById("searchBox").addEventListener("input", (e) => {
+  currentSearch = e.target.value.trim();
+  render();
+});
+
+function applyFilter(filterValue, sourceEl){
+  document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active","sell-active"));
+  const matchingBtn = document.querySelector(`.filter-btn[data-filter="${filterValue}"]`);
+  if(matchingBtn){
+    matchingBtn.classList.add("active");
+    if(filterValue === "sell") matchingBtn.classList.add("sell-active");
+  }
+  document.querySelectorAll(".kpi").forEach(k => k.classList.remove("kpi-active"));
+  if(sourceEl && filterValue !== "all") sourceEl.classList.add("kpi-active");
+
+  currentFilter = filterValue;
+  render();
+  renderFavBar();
+
+  if(sourceEl && filterValue !== "all"){
+    document.getElementById("searchBox").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+}
+
+document.querySelectorAll(".filter-btn").forEach(btn => {
+  btn.addEventListener("click", () => applyFilter(btn.dataset.filter, null));
+});
+
+document.querySelectorAll(".kpi[data-filter]").forEach(card => {
+  card.addEventListener("click", () => applyFilter(card.dataset.filter, card));
+});
+
+
+// ---- 初始化：標題日期、說明文字、頁尾 ----
+(function initChrome(){
+  const hd = document.getElementById("headerDate");
+  const foot = document.getElementById("footerNote");
+  if(!D){
+    hd.textContent = "尚未載入資料";
+    document.querySelector(".top-bars").insertAdjacentHTML("beforebegin",
+      '<div class="no-data">找不到 data.js。請先執行 main.py 產生資料，並把 data.js 與這個網頁放在同一個資料夾，再重新整理。</div>');
+    foot.textContent = "";
+    return;
+  }
+  const dd = D.dataDate.replace(/-/g, "/");
+  const gen = (D.generatedAt || "").replace("T", " ").slice(0, 16).replace(/-/g, "/");
+  hd.textContent = `資料日期 ${dd} 收盤後 · 更新於 ${gen}`;
+  const p = D.params || {};
+  const thr = `巨量需外資當日買賣超至少 ${p.minSpikeLots ?? 0} 張；連續的每一天都需至少 ${p.minStreakDayLots ?? 0} 張，`;
+  const candIcon = document.querySelector("#kpiCardCandidate .info-icon");
+  if(candIcon) candIcon.dataset.tooltip = "從全市場一般個股中，符合「巨量」（今日外資買賣超明顯超出近10日常態）或「連續」（連續3天以上同方向）任一條件的股票。" + thr + "避免被小額雜訊灌滿名單。";
+  foot.textContent = `資料來源：證交所、櫃買中心（三大法人買賣超、收盤價、加權指數、本益比與殖利率）；券商分點：富邦 e 財網（非官方，僅供參考）。篩選門檻：${thr.replace(/，$/, "。")}本益比與殖利率為官方最新公布值，通常落後一個交易日；兩者高低不代表好壞，請搭配產業與獲利狀況判斷。`;
+})();
+
+loadFavs();
+render();
+renderFavBar();
+</script>
+
+</body>
+</html>
